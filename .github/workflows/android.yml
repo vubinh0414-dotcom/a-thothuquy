@@ -1,8 +1,12 @@
-name: Build APK
+name: Build Android APK
 on:
   workflow_dispatch:
   push:
     branches: [main]
+    paths:
+      - 'android/**'
+      - 'Web/**'
+      - '.github/workflows/android.yml'
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -11,23 +15,14 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools'
+          java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.7"
+          gradle-version: '8.9'
       - name: Build APK
-        run: |
-          set -o pipefail
-          gradle --no-daemon assembleRelease 2>&1 | tee build.log
+        working-directory: android
+        run: gradle --no-daemon --stacktrace assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: ThoThuQuy-apk
-          path: app/build/outputs/apk/release/*.apk
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: build-log
-          path: build.log
+          path: android/app/build/outputs/apk/release/*.apk
