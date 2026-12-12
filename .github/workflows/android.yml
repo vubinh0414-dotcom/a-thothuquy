@@ -19,6 +19,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Xóa file rác của Windows/macOS (desktop.ini...) làm hỏng bước gộp resource
+        run: find . \( -iname 'desktop.ini' -o -iname 'Thumbs.db' -o -name '.DS_Store' \) -type f -print -delete
       - name: Build APK
         working-directory: android
         run: gradle --no-daemon --stacktrace assembleRelease
