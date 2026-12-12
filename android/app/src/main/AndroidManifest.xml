@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <!-- Cho phép liệt kê các app có biểu tượng trên màn hình chính (để chọn app gửi thông báo trong Rule). -->
     <queries>

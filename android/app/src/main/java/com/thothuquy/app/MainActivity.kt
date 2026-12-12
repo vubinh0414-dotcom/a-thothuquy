@@ -7,7 +7,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
 import android.net.Uri
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Process
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
@@ -161,12 +165,66 @@ class MainActivity : Activity() {
         super.onResume()
         flush()
         web.evaluateJavascript("typeof onAppActive==='function'?onAppActive():0", null)
+        web.evaluateJavascript("typeof onAppState==='function'?onAppState('active'):0", null)
         // Nếu hệ thống đã ngắt kết nối nghe thông báo thì xin kết nối lại.
         try {
             if (isListenerEnabled()) {
                 NotificationListenerService.requestRebind(ComponentName(this, NotifService::class.java))
             }
         } catch (e: Exception) {
+        }
+    }
+
+    override fun onPause() {
+        web.evaluateJavascript("typeof onAppState==='function'?onAppState('inactive'):0", null)
+        super.onPause()
+    }
+
+    private fun authReply(ok: Boolean, err: String?) {
+        val e = if (err == null) "null" else "'$err'"
+        web.evaluateJavascript("typeof onAuth==='function'?onAuth($ok,$e):0", null)
+    }
+
+    /** Có vân tay / khuôn mặt đã đăng ký không. */
+    private fun canBiometric(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                val bm = getSystemService(BiometricManager::class.java)
+                bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+            } else {
+                packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_FINGERPRINT) ||
+                    packageManager.hasSystemFeature("android.hardware.biometrics.face")
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun startBiometric(reason: String) {
+        if (!canBiometric()) {
+            authReply(false, "unavailable")
+            return
+        }
+        try {
+            val cb = object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                    authReply(true, null)
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                    authReply(false, null)
+                }
+            }
+            val b = BiometricPrompt.Builder(this)
+                .setTitle("Thỏ thủ quỹ")
+                .setSubtitle(reason)
+            if (Build.VERSION.SDK_INT >= 30) {
+                b.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+            }
+            b.setNegativeButton("Nhập mã PIN", mainExecutor) { _, _ -> authReply(false, null) }
+            b.build().authenticate(CancellationSignal(), mainExecutor, cb)
+        } catch (e: Exception) {
+            authReply(false, "unavailable")
         }
     }
 
@@ -382,6 +440,14 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun ready() {
             runOnUiThread { flush() }
+        }
+
+        @JavascriptInterface
+        fun canAuth(): Boolean = canBiometric()
+
+        @JavascriptInterface
+        fun authenticate(reason: String) {
+            runOnUiThread { startBiometric(reason) }
         }
 
         @JavascriptInterface

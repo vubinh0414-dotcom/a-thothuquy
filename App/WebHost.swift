@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import WebKit
+import LocalAuthentication
 
 /// Phục vụ các file giao diện web nằm trong thư mục Web của app qua địa chỉ app://local/...
 final class AppSchemeHandler: NSObject, WKURLSchemeHandler {
@@ -109,6 +110,7 @@ final class UIHandler: NSObject, WKUIDelegate {
 /// và "export" (xuất file backup qua bảng chia sẻ).
 final class Bridge: NSObject, WKScriptMessageHandler {
     var onReady: (() -> Void)?
+    weak var web: WKWebView?
     private let haptic = UIImpactFeedbackGenerator(style: .light)
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -120,8 +122,29 @@ final class Bridge: NSObject, WKScriptMessageHandler {
             if let name = body["name"] as? String, let text = body["text"] as? String {
                 shareFile(name: name, text: text)
             }
+        case "auth":
+            authenticate(reason: body["reason"] as? String ?? "Mở khóa ứng dụng")
         default: break
         }
+    }
+
+    /// Face ID / Touch ID cho màn hình khóa. Không dùng mật mã máy làm đường vòng, thất bại thì người dùng nhập PIN của app.
+    private func authenticate(reason: String) {
+        let ctx = LAContext()
+        ctx.localizedFallbackTitle = ""
+        var err: NSError?
+        guard ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &err) else {
+            reply(false, "unavailable")
+            return
+        }
+        ctx.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { ok, _ in
+            DispatchQueue.main.async { self.reply(ok, nil) }
+        }
+    }
+
+    private func reply(_ ok: Bool, _ err: String?) {
+        let e = err.map { "'\($0)'" } ?? "null"
+        web?.evaluateJavaScript("typeof onAuth === 'function' ? onAuth(\(ok), \(e)) : 0", completionHandler: nil)
     }
 }
 
@@ -137,6 +160,7 @@ final class WebModel: ObservableObject {
         cfg.userContentController.add(bridge, name: "native")
         webView = WKWebView(frame: .zero, configuration: cfg)
         webView.uiDelegate = ui
+        bridge.web = webView
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.bounces = true
         bridge.onReady = { [weak self] in
@@ -154,6 +178,12 @@ final class WebModel: ObservableObject {
         if ready {
             webView.evaluateJavaScript("typeof onAppActive === 'function' ? onAppActive() : 0", completionHandler: nil)
         }
+    }
+
+    /// "active" / "inactive": để màn hình khóa che nội dung khi ra khỏi app và đòi PIN khi quay lại.
+    func appState(_ state: String) {
+        guard ready else { return }
+        webView.evaluateJavaScript("typeof onAppState === 'function' ? onAppState('\(state)') : 0", completionHandler: nil)
     }
 
     /// Chuyển các tin trong hàng chờ vào giao diện, thành công rồi mới xóa khỏi hàng chờ.

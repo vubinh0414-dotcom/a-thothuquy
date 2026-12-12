@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "0.3"
-    CURRENT_PROJECT_VERSION: "3"
+    MARKETING_VERSION: "0.4"
+    CURRENT_PROJECT_VERSION: "4"
 targets:
   ThoThuQuy:
     type: application
@@ -26,6 +26,7 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Bunny Ledger
+        NSFaceIDUsageDescription: Dùng Face ID để mở khóa ứng dụng
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations:
           - vi

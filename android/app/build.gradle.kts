@@ -11,8 +11,8 @@ android {
         applicationId = "com.thothuquy.app"
         minSdk = 28
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
     }
 
     // Khóa ký cố định (nằm trong repo) để các bản build sau cài đè lên bản trước được, không mất dữ liệu.
